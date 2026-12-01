@@ -1,0 +1,30 @@
+{
+  "name": "security",
+  "version": "0.1.0",
+  "class": "mandatory_foundation",
+  "contracts_version": "^0.2",
+  "core_constraint": "^0.1",
+  "dependencies": [],
+  "capabilities": [
+    {
+      "id": "security.freezes",
+      "extension_contract": "SiloKit\\Contracts\\Security\\FreezeCheck",
+      "extension_contract_version": "1.0.0"
+    }
+  ],
+  "permissions": {
+    "database": "via_core_repositories",
+    "network_hosts": [],
+    "secrets": [],
+    "actions": [
+      "FREEZE",
+      "UNFREEZE"
+    ]
+  },
+  "events": {
+    "publishes": [],
+    "subscribes": []
+  },
+  "owner": "silokit-security",
+  "isolation": "in_process_trusted"
+}
