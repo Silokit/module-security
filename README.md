@@ -76,12 +76,14 @@ the action. Counted values (phones, addresses, ids) are hashed and never reporte
 
 | Default rule | Trigger | Response |
 | --- | --- | --- |
-| `otp-brute-force` | more than 5 failed OTPs per phone in 10 min | block |
+| `otp-brute-force` | more than 5 failed OTPs per phone in 10 min | block, and stay blocked for 30 min |
+| `token-replay` | one credential used from more than one address **and** more than one device within a minute (a new address alone, common on mobile networks, is not enough) | block (critical); Core answers `UNAUTHENTICATED` |
 | `login-brute-force` | more than 10 failed logins per account in 15 min | block |
 | `order-velocity` | more than 10 orders per account per minute | freeze the account |
 | `large-payout` / `large-refund` | above R10 000 / R1 000 (any other currency: always) | require approval |
 | `signup-burst` | more than 3 sign-ups per address per hour | block |
 | `request-flood` | more than 100 requests per address per minute | block |
+| `order-velocity-ip` / `order-velocity-device` | more than 10 orders per address / per device per minute | block |
 | `silo-leak-probe` | more than 3 denied Silo accesses per principal in 10 min | critical finding |
 | `fake-webhook` | more than 5 rejected webhooks per endpoint per minute | critical finding |
 | `policy-denial-burst` | more than 10 Policy denials per principal in 10 min | high finding |
@@ -107,14 +109,17 @@ Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `Emergenc
 or deleted, and the database itself refuses a session without phishing-resistant assurance, a
 `vault://` credential reference, a reason, an authorization reference or a positive duration. Recovery testing (also required by 10.3) is an operational drill.
 
-63 tests, including 4 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+69 tests, including 4 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
-Signals from login/OTP and checkout flows (ecommerce), wiring the dependency scan into deploy
-readiness (the Deployment Controller), the F4 control journal for freezes, and operation-level emergency controls ("freeze all payouts" in a Silo): the
-contract's freeze scopes are account, wallet, order, Silo and platform, so this needs a contract
-amendment first.
+- **Callers** for login, OTP, sign-up and checkout signals: the vocabulary (contracts
+  `SecurityEvent`) and the rules are ready; identity and ecommerce flows must call them when they are
+  built.
+- Wiring the dependency scan into deploy readiness (the Deployment Controller).
+- Awaiting BDFL approval: the F4 control journal (proposed in contracts
+  `docs/amendments/v12.1.4-f4-control-journal-PROPOSED.md`) and operation-level freezes ("freeze all
+  payouts" in a Silo; proposed in `v12.1.5-operation-freezes-PROPOSED.md`).
 
 ## Develop
 

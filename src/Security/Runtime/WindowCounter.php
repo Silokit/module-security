@@ -9,4 +9,7 @@ interface WindowCounter
 {
     /** Records one hit now and returns the hits for $key within the last $windowSeconds, including it. */
     public function hit(string $key, int $windowSeconds, \DateTimeImmutable $now): int;
+
+    /** The hits for $key within the last $windowSeconds, without recording one. */
+    public function count(string $key, int $windowSeconds, \DateTimeImmutable $now): int;
 }

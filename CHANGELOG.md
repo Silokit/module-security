@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.0-dev)
 
+- Login, OTP and checkout signals (v12 smells 2, 4, 7, 12): rules may hold a lock after they
+  trigger (`otp-brute-force` now locks 30 min); `Rule::distinct` (`token-replay`: address and
+  device); order velocity per address and per device; `WindowCounter::count()`;
+  `RuleSet::longestWindow()` for pruning. A test checks every default rule counts an attribute its
+  contracts `SecurityEvent` always carries. 69 tests.
 - `PgBreakGlassStore` and hub migration 0003: append-only break-glass sessions with the contract's
   requirements repeated as database checks. Integration test on PostgreSQL 16 (63 tests).
 - Dependency and supply-chain inspection: `DependencyScanner` (lock present and current by

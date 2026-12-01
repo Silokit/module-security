@@ -16,6 +16,13 @@ final class InMemoryWindowCounter implements WindowCounter
         $t = $now->getTimestamp();
         $this->hits[$key][] = $t;
 
-        return \count(array_filter($this->hits[$key], static fn (int $h): bool => $h > $t - $windowSeconds));
+        return $this->count($key, $windowSeconds, $now);
+    }
+
+    public function count(string $key, int $windowSeconds, \DateTimeImmutable $now): int
+    {
+        $t = $now->getTimestamp();
+
+        return \count(array_filter($this->hits[$key] ?? [], static fn (int $h): bool => $h > $t - $windowSeconds));
     }
 }

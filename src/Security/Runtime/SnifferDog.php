@@ -88,8 +88,44 @@ final class SnifferDog
         if ($value === null || $value === '') {
             return false;
         }
+        if ($rule->distinctBy !== []) {
+            return $this->distinct($rule, $signal, $value, $now->value);
+        }
 
-        return $this->counter->hit(self::key($rule, $signal, $value), $rule->windowSeconds, $now->value) > $rule->limit;
+        $over = $this->counter->hit(self::key($rule, $signal, $value), $rule->windowSeconds, $now->value) > $rule->limit;
+        if ($rule->lockSeconds === null) {
+            return $over;
+        }
+        $lock = self::key($rule, $signal, "lock|{$value}");
+        if ($over) {
+            $this->counter->hit($lock, $rule->lockSeconds, $now->value); // (re)starts the lock
+
+            return true;
+        }
+
+        return $this->counter->count($lock, $rule->lockSeconds, $now->value) > 0;
+    }
+
+    /** Every distinctBy attribute must have more than $limit distinct values for this counted value. */
+    private function distinct(Rule $rule, Signal $signal, string $value, \DateTimeImmutable $now): bool
+    {
+        $over = true;
+        foreach ($rule->distinctBy as $attribute) {
+            $seen = $signal->attributes[$attribute] ?? null;
+            if ($seen === null || $seen === '') {
+                return false; // can't tell; the catalog makes these attributes mandatory
+            }
+            $sighting = self::key($rule, $signal, "{$value}|{$attribute}|{$seen}");
+            $isNew = $this->counter->count($sighting, $rule->windowSeconds, $now) === 0;
+            $this->counter->hit($sighting, $rule->windowSeconds, $now);
+            $distinctKey = self::key($rule, $signal, "{$value}|{$attribute}");
+            $distinct = $isNew ? $this->counter->hit($distinctKey, $rule->windowSeconds, $now) : $this->counter->count($distinctKey, $rule->windowSeconds, $now);
+            if ($distinct <= $rule->limit) {
+                $over = false; // keep going: every attribute's sighting must still be recorded
+            }
+        }
+
+        return $over;
     }
 
     /** @param list<string> $freezeIds */

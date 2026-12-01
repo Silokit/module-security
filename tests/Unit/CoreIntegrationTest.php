@@ -78,10 +78,10 @@ final class CoreIntegrationTest extends TestCase implements MembershipDirectory,
         return new Resolver($this, $principals, $silos, $this, $f, new SnifferDogSignals($dog));
     }
 
-    private function request(string $silo, string $ip): AuthenticatedRequest
+    private function request(string $silo, string $ip, ?string $device = null, ?string $credentialId = null): AuthenticatedRequest
     {
         return new AuthenticatedRequest(Principal::persona($this->person, $this->persona), Id::generate(IdType::Request), Id::generate(IdType::Correlation),
-            new SecurityContext($ip, null, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $silo);
+            new SecurityContext($ip, $device, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $silo, $credentialId);
     }
 
     protected function setUp(): void
@@ -117,5 +117,19 @@ final class CoreIntegrationTest extends TestCase implements MembershipDirectory,
         }
         $resolver->resolve($this->request(F::SHOP, '203.0.113.10')); // another address is unaffected
         $this->addToAssertionCount(1);
+    }
+
+    public function testAStolenTokenUsedFromAnotherAddressAndDeviceIsRefused(): void
+    {
+        $resolver = $this->resolver();
+        $resolver->resolve($this->request(F::SHOP, '198.51.100.7', 'phone-owner', 'jti-9'));
+        $resolver->resolve($this->request(F::SHOP, '198.51.100.8', 'phone-owner', 'jti-9')); // owner's address changed
+        try {
+            $resolver->resolve($this->request(F::SHOP, '203.0.113.66', 'laptop-thief', 'jti-9'));
+            self::fail('A replayed token was accepted.');
+        } catch (SiloKitException $e) {
+            self::assertSame(ErrorCode::Unauthenticated, $e->errorCode);
+        }
+        self::assertSame(['runtime.token-replay:critical'], array_map(static fn (Finding $f): string => "{$f->ruleId}:{$f->severity}", $this->findings));
     }
 }

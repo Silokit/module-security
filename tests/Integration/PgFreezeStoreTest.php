@@ -204,6 +204,7 @@ final class PgFreezeStoreTest extends TestCase
         self::assertSame([1, 2, 3], [$counter->hit($key, 600, $t0), $counter->hit($key, 600, $t0->modify('+1 second')), $counter->hit($key, 600, $t0->modify('+2 seconds'))]);
         self::assertSame(1, $counter->hit($key, 600, $t0->modify('+700 seconds')), 'earlier hits left the window');
         self::assertSame(1, $counter->hit('sha256:' . hash('sha256', 'other'), 600, $t0), 'keys are separate');
+        self::assertSame([1, 1], [$counter->count($key, 600, $t0->modify('+700 seconds')), $counter->count($key, 600, $t0->modify('+700 seconds'))], 'count() records nothing');
 
         self::assertSame(5, $counter->prune(600, $t0->modify('+2 hours')), 'all five hits are older than the longest window');
         self::assertSame(0, (int) self::$admin->query('SELECT count(*) FROM silokit_security_hits')->fetchColumn());
