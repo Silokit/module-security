@@ -36,6 +36,7 @@ final class Fixture implements PolicyStore, AuditLog, Clock
     public array $audit = [];
     public \DateTimeImmutable $now;
     public Id $sniffer;
+    public bool $auditDown = false;
 
     public function __construct()
     {
@@ -66,9 +67,9 @@ final class Fixture implements PolicyStore, AuditLog, Clock
         return new AuditRecorder($this, $this);
     }
 
-    public static function persona(string $silo, array $roles, ?Id $person = null): SiloContext
+    public static function persona(string $silo, array $roles, ?Id $person = null, AuthenticationAssurance $assurance = AuthenticationAssurance::MultiFactor): SiloContext
     {
-        return self::context(Principal::persona($person ?? Id::generate(IdType::Person), Id::generate(IdType::Persona)), $silo, $roles);
+        return self::context(Principal::persona($person ?? Id::generate(IdType::Person), Id::generate(IdType::Persona)), $silo, $roles, $assurance);
     }
 
     public function snifferIn(string $silo): SiloContext
@@ -106,6 +107,9 @@ final class Fixture implements PolicyStore, AuditLog, Clock
 
     public function append(Scope $stream, array $record): void
     {
+        if ($this->auditDown) {
+            throw new \RuntimeException('audit storage unreachable');
+        }
         $this->audit[self::key($stream)][] = json_decode(json_encode($record), true);
     }
 
@@ -119,9 +123,9 @@ final class Fixture implements PolicyStore, AuditLog, Clock
         return $s->isHub() ? 'hub' : 'silo:' . $s->siloId;
     }
 
-    private static function context(Principal $p, string $silo, array $roles): SiloContext
+    private static function context(Principal $p, string $silo, array $roles, AuthenticationAssurance $assurance = AuthenticationAssurance::MultiFactor): SiloContext
     {
         return new SiloContext(SiloId::of($silo), $p, Id::generate(IdType::Request), Id::generate(IdType::Correlation),
-            new SecurityContext(null, null, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $roles, 'conn', new \DateTimeImmutable());
+            new SecurityContext(null, null, $assurance, RiskLevel::Low), $roles, 'conn', new \DateTimeImmutable());
     }
 }

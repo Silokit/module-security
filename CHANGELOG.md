@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.0-dev)
 
+- Emergencies (spec 10.1, 10.3): `AttackDog` granular containment through the freeze authority
+  rules, with alerting; lifting an emergency freeze needs phishing-resistant MFA; `BreakGlass`
+  emergency access per the contract record, independent of Policy and Sniffer Dog. Ports:
+  `Alerter`, `RecoveryCredentials`, `EmergencyAuthorizations`, `BreakGlassStore`. 51 tests; 17 of 18
+  emergency mutants killed; the 18th exposed redundant code, now removed.
 - Freezes with enforced authority (spec 10.2): FreezeService, StoredFreezeCheck, Puppy / Guard Dog /
   Attack Dog modes, Hub storage with a lifecycle trigger. Records validated against the contract;
   module manifest validated.

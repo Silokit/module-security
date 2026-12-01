@@ -5,9 +5,18 @@ declare(strict_types=1);
 namespace SiloKit\Security\Tests\Conformance;
 
 use Opis\JsonSchema\Validator;
+use SiloKit\Contracts\Context\AuthenticationAssurance;
+use SiloKit\Contracts\Context\Principal;
 use SiloKit\Contracts\Identifier\SiloId;
 use SiloKit\Contracts\Security\FreezeScope;
 use SiloKit\Contracts\Time\Timestamp;
+use SiloKit\Security\Emergency\Alerter;
+use SiloKit\Security\Emergency\AttackDog;
+use SiloKit\Security\Emergency\BreakGlass;
+use SiloKit\Security\Emergency\BreakGlassStore;
+use SiloKit\Security\Emergency\EmergencyAuthorizations;
+use SiloKit\Security\Emergency\RecoveryCredentials;
+use SiloKit\Security\Emergency\Target;
 use SiloKit\Security\Freeze\FreezeService;
 use SiloKit\Security\Inspection\Finding;
 use SiloKit\Security\Mode;
@@ -45,6 +54,47 @@ final class FreezeConformanceTest extends ContractsTestCase
         foreach ($records as $record) {
             $this->valid($record, 'schemas/security/freeze.schema.json');
         }
+    }
+
+    public function testEmergencyFreezesAndBreakGlassRecordsAreValidContractRecords(): void
+    {
+        $f = new F();
+        $svc = new FreezeService(new InMemoryFreezeStore(), $f->authorizer(), $f->recorder(), $f, Mode::GuardDog, SiloId::of(F::PLATFORM));
+        $alerter = new class () implements Alerter {
+            public function alert(string $event, array $details): string
+            {
+                return 'alert-1';
+            }
+        };
+        $c = (new AttackDog($svc, $alerter))->contain(F::persona(F::SHOP, ['reviewer']), [new Target(FreezeScope::Wallet, 'wal_1'), new Target(FreezeScope::Order, 'ord_1')],
+            'burst', ['ev'], $f->in(60));
+        foreach ($c->applied as $record) {
+            $this->valid($record, 'schemas/security/freeze.schema.json');
+        }
+
+        $yes = new class () implements RecoveryCredentials, EmergencyAuthorizations, BreakGlassStore {
+            public function verify(string $credentialRef, Principal $principal): bool
+            {
+                return true;
+            }
+
+            public function permits(string $authorizationRef, Principal $principal, \DateTimeImmutable $at): bool
+            {
+                return true;
+            }
+
+            public function insert(array $session): void
+            {
+            }
+
+            public function activeFor(string $actor, \DateTimeImmutable $at): array
+            {
+                return [];
+            }
+        };
+        $session = (new BreakGlass($yes, $yes, $alerter, $f->recorder(), $yes, $f, 3600))
+            ->open(F::persona(F::PLATFORM, ['ops'], null, AuthenticationAssurance::PhishingResistant), 'vault://recovery/ops-1', 'incident-42', 'policy store down', 900);
+        $this->valid($session, 'schemas/security/break-glass.schema.json');
     }
 
     public function testTheModuleManifestIsValid(): void

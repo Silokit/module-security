@@ -71,13 +71,26 @@ Policy denials. If Sniffer Dog errors, request rate checks fail open and denials
 
 Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across servers.
 
-37 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+## Built so far: emergencies (spec 10.1, 10.3)
+
+| Component | What it guarantees |
+| --- | --- |
+| `Emergency\AttackDog` | Containment is a set of granular targets (accounts, wallets, orders, Silos, the platform), so platform-wide shutdown is never the only option. Every target goes through the freeze authority above, as an emergency (`attack_dog`) freeze. Targets the actor may not freeze are reported, never dropped, and the rest still apply. Responders are always alerted; an alert outage never blocks containment; an audit outage refuses it |
+| Emergency freezes | Lifting an `attack_dog` freeze overrides a critical security control: it also needs phishing-resistant MFA (refusals audited as `strong_mfa_required`) |
+| `Emergency\BreakGlass` | Contract `break-glass` records. Opens only with **all** of: a human, phishing-resistant MFA, an independent recovery credential (`vault://` reference, verified by `RecoveryCredentials`), documented authorization (`EmergencyAuthorizations`), a reason, a time limit (60 s up to a configured maximum), an alert that was actually sent, and an audit record. It never consults the Policy store or Sniffer Dog, which may be what failed. Refusals are audited and alerted when possible. The credential reference is not written to the audit |
+
+Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `EmergencyAuthorizations`,
+`BreakGlassStore`. Recovery testing (also required by 10.3) is an operational drill.
+
+51 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
 Signals from login/OTP and checkout flows (ecommerce),
-dependency and supply-chain checks, Attack Dog
-emergency controls, break-glass access, and the F4 control journal for freezes.
+dependency and supply-chain checks, the F4 control journal for freezes, a PostgreSQL
+`BreakGlassStore`, and operation-level emergency controls ("freeze all payouts" in a Silo): the
+contract's freeze scopes are account, wallet, order, Silo and platform, so this needs a contract
+amendment first.
 
 ## Develop
 

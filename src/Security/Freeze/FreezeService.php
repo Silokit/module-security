@@ -6,6 +6,7 @@ namespace SiloKit\Security\Freeze;
 
 use SiloKit\Contracts\Audit\AuditResult;
 use SiloKit\Contracts\Audit\AuditWriter;
+use SiloKit\Contracts\Context\AuthenticationAssurance;
 use SiloKit\Contracts\Context\SiloContext;
 use SiloKit\Contracts\Error\ErrorCode;
 use SiloKit\Contracts\Error\SiloKitException;
@@ -52,6 +53,12 @@ final class FreezeService
         private readonly Mode $mode,
         private readonly SiloId $platformSilo,
     ) {
+    }
+
+    /** The same authority rules, applied in Attack Dog mode (spec 10.1): every freeze it makes is an emergency freeze. */
+    public function emergency(): self
+    {
+        return new self($this->store, $this->authorization, $this->audit, $this->clock, Mode::AttackDog, $this->platformSilo);
     }
 
     /**
@@ -151,6 +158,12 @@ final class FreezeService
         if ($isSubject) {
             $this->audit->record($actor, 'UNFREEZE', 'freeze', $freezeId, AuditResult::Denied, 'subject_cannot_lift');
             throw new SiloKitException(ErrorCode::PolicyDenied, 'The subject of a freeze cannot lift it.');
+        }
+        // An emergency (attack_dog) freeze is a critical security control: lifting it overrides that
+        // control, which needs strong MFA (spec 10.3; phishing-resistant, the contracts reading).
+        if ($freeze['mode'] === 'attack_dog' && $actor->security->assurance !== AuthenticationAssurance::PhishingResistant) {
+            $this->audit->record($actor, 'UNFREEZE', 'freeze', $freezeId, AuditResult::Denied, 'strong_mfa_required');
+            throw new SiloKitException(ErrorCode::PolicyDenied, 'Lifting an emergency freeze requires phishing-resistant MFA.');
         }
         if ($p->isService() && $authority === 'authorized_human_reviewer') {
             throw new SiloKitException(ErrorCode::PolicyDenied, 'A human reviewer must lift this freeze.');
