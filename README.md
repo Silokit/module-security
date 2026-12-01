@@ -41,6 +41,7 @@ prove nothing on their own (spec 10).
 | --- | --- | --- |
 | `SecretScanner` | secret | Private keys, live payment keys, cloud and source-host tokens, JWTs, connection strings and DSNs with passwords, credentials assigned in code or config. Vault references and placeholders are ignored. Reports file and line, never the value (spec 14.4 "secret exposure is detected") |
 | `NeverRawScanner` | static | In module code: shell execution (also via `\exec`, backticks, or a comment between name and parenthesis), raw DB connections, raw HTTP and sockets, `eval`/`unserialize`, reading the environment, touching Silo context or row-level security, Core-owned tables, Core internals (spec 2.10, 5.5). Token-based: method calls, declarations, comments and strings don't trigger it. Exceptions come only from the reviewer's allowlist, never from the scanned module |
+| `NeverRawScanner::scanSql` | static | Module SQL migrations, which run with migration privileges: Core tables, row-level security or Silo context (use `silokit_protect_table()`), roles and grants, `SECURITY DEFINER`, server settings and extensions, `COPY` to files or programs, server file and network functions, dynamic SQL, `search_path` changes. Matched on the whole text, so a statement split across lines is still caught |
 | `InstallScan` | static + secret | Implements the contracts `ModuleSecurityScan` (the `security_scan_passed` install guard): any blocking finding fails the install under Guard Dog; Puppy warns. Reviewed exceptions are per module@version |
 
 ## Built so far: dependencies and supply chain
@@ -109,7 +110,7 @@ Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `Emergenc
 or deleted, and the database itself refuses a session without phishing-resistant assurance, a
 `vault://` credential reference, a reason, an authorization reference or a positive duration. Recovery testing (also required by 10.3) is an operational drill.
 
-69 tests, including 4 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+72 tests, including 4 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 

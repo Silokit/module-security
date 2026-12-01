@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SiloKit\Security\Inspection;
 
 /**
- * "Never Raw" static checks for module code (spec 2.10, 5.5; v12 smell 10). Works on PHP tokens, so
+ * "Never Raw" static checks for module code and SQL migrations (spec 2.10, 5.5; v12 smell 10). PHP is read as tokens, so
  * comments don't trigger it, `$pdo->exec()` isn't mistaken for the shell function, and `\exec(` or
  * backticks are still caught. One layer among several: static checks are not a sandbox and prove
  * nothing alone (spec 5.5, 10).
@@ -34,6 +34,40 @@ final class NeverRawScanner
     /** Core-owned tables a module must never query directly. */
     private const CORE_TABLES = '/\bsilokit_(?:audit_records|hub_audit_records|idempotency_records|outbox_messages|hub_outbox|policy_documents|consumer_receipts|hub_consumer_receipts|silos|persons|personas|service_principals|control_entries|tombstones|workflows|legal_holds|recovery_reports|migrations)\b/i';
     private const SILO_CONTEXT = '/silokit\.silo_id|set_config\s*\(|\bBYPASSRLS\b|ROW\s+LEVEL\s+SECURITY|\bSET\s+(?:LOCAL\s+)?ROLE\b/i';
+
+    /** SQL a module migration must never contain: it runs with migration privileges. pattern => [rule, severity, summary] */
+    private const SQL = [
+        self::CORE_TABLES => ['core-internal', 'critical', 'Touches a Core-owned table'],
+        self::SILO_CONTEXT => ['silo-context', 'critical', 'Touches Silo context or row-level security; use silokit_protect_table()'],
+        '/\b(?:CREATE|ALTER|DROP)\s+(?:ROLE|USER|GROUP)\b|\bGRANT\b|\bREVOKE\b/i' => ['privileges', 'critical', 'Changes roles or privileges'],
+        '/\bSECURITY\s+DEFINER\b/i' => ['privileges', 'critical', 'Function runs with its owner\'s privileges'],
+        '/\bALTER\s+SYSTEM\b|\bCREATE\s+EXTENSION\b|\bLOAD\s+\'/i' => ['server', 'critical', 'Changes the database server'],
+        '/\bCOPY\b[^;]*\b(?:PROGRAM|TO|FROM)\s+\'/i' => ['raw-shell', 'critical', 'COPY to or from files or programs'],
+        '/\b(?:pg_read_file|pg_read_binary_file|pg_ls_dir|lo_import|lo_export|dblink\w*|pg_terminate_backend)\s*\(/i' => ['raw-file', 'critical', 'Server file, network or session access'],
+        '/\bEXECUTE\s+(?!FUNCTION\b|PROCEDURE\b)/i' => ['dynamic-sql', 'high', 'Dynamic SQL hides what a migration does from review'],
+        '/\bSET\s+(?:SESSION\s+)?(?:search_path|session_authorization)\b/i' => ['silo-context', 'high', 'Changes the session\'s search path or identity'],
+    ];
+
+    /**
+     * Module SQL migrations (spec 5.5). Matched on the raw text, comments included: a false positive
+     * costs a reviewer a look, a false negative could disable isolation for every Silo.
+     *
+     * @return list<Finding>
+     */
+    public function scanSql(string $sql, string $source): array
+    {
+        $findings = [];
+        foreach (self::SQL as $pattern => [$rule, $severity, $summary]) {
+            // Whole text, so a statement split across lines is still seen.
+            preg_match_all($pattern, $sql, $matches, PREG_OFFSET_CAPTURE);
+            foreach ($matches[0] as [, $offset]) {
+                $findings[] = new Finding('static', $severity, "never-raw.{$rule}", $summary, "{$source}:" . (substr_count($sql, "\n", 0, $offset) + 1));
+            }
+        }
+        usort($findings, static fn (Finding $a, Finding $b): int => (int) explode(':', (string) $a->location)[1] <=> (int) explode(':', (string) $b->location)[1]);
+
+        return $findings;
+    }
 
     /** @return list<Finding> */
     public function scanSource(string $php, string $source): array
@@ -100,9 +134,10 @@ final class NeverRawScanner
             static fn (\SplFileInfo $f): bool => !($f->isDir() && \in_array($f->getFilename(), ['vendor', 'tests', '.git', '.contracts'], true)),
         ));
         foreach ($it as $file) {
-            if ($file->isFile() && $file->getExtension() === 'php') {
+            if ($file->isFile() && \in_array($file->getExtension(), ['php', 'sql'], true)) {
                 $relative = substr($file->getPathname(), \strlen(rtrim($root, '/')) + 1);
-                foreach ($this->scanSource((string) file_get_contents($file->getPathname()), $relative) as $finding) {
+                $text = (string) file_get_contents($file->getPathname());
+                foreach ($file->getExtension() === 'sql' ? $this->scanSql($text, $relative) : $this->scanSource($text, $relative) as $finding) {
                     if (!\in_array(substr($finding->ruleId, \strlen('never-raw.')), $allow[$relative] ?? [], true)) {
                         $findings[] = $finding;
                     }

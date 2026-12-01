@@ -2,6 +2,8 @@
 
 ## Unreleased (0.1.0-dev)
 
+- Install scans now read modules' SQL migrations (`NeverRawScanner::scanSql`): until now only `.php`
+  was scanned, so a migration could disable row-level security on Core's tables and pass.
 - Login, OTP and checkout signals (v12 smells 2, 4, 7, 12): rules may hold a lock after they
   trigger (`otp-brute-force` now locks 30 min); `Rule::distinct` (`token-replay`: address and
   device); order velocity per address and per device; `WindowCounter::count()`;
