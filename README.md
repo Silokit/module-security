@@ -43,6 +43,29 @@ prove nothing on their own (spec 10).
 | `NeverRawScanner` | static | In module code: shell execution (also via `\exec`, backticks, or a comment between name and parenthesis), raw DB connections, raw HTTP and sockets, `eval`/`unserialize`, reading the environment, touching Silo context or row-level security, Core-owned tables, Core internals (spec 2.10, 5.5). Token-based: method calls, declarations, comments and strings don't trigger it. Exceptions come only from the reviewer's allowlist, never from the scanned module |
 | `InstallScan` | static + secret | Implements the contracts `ModuleSecurityScan` (the `security_scan_passed` install guard): any blocking finding fails the install under Guard Dog; Puppy warns. Reviewed exceptions are per module@version |
 
+## Built so far: dependencies and supply chain
+
+`Inspection\Dependency\DependencyScanner` checks a Composer project (layers `supply_chain` and
+`dependency`; spec 10 and 5.5). Under Guard Dog every high finding blocks.
+
+| Rule | Severity | Finding |
+| --- | --- | --- |
+| `lock-missing`, `manifest-unreadable` | high | No valid lock file: versions are not pinned |
+| `lock-stale` | high | The lock doesn't match `composer.json` (Composer's own content hash, verified against real lock files) |
+| `insecure-transport`, `unapproved-host` | high | A package isn't fetched over HTTPS from an approved host |
+| `unpinned-reference`, `no-source` | high | A package isn't pinned to a commit |
+| `path-dependency` | high | A package comes from a local path, not a reviewed release |
+| `plugin-not-allowed`, `plugins-allowed-globally` | high | A Composer plugin (runs code at install) isn't allowed by name |
+| `dev-version`, `abandoned` | medium | A moving development branch, or an abandoned package |
+| `known-vulnerability` | the advisory's (unknown → high) | The locked version is affected (Composer constraint syntax, via `composer/semver`) |
+| `advisories-unavailable` | high | Advisories couldn't be checked: never a silent pass |
+| `version-unverifiable` | medium | A dev branch or odd constraint can't be compared with an advisory |
+
+Advisories come from an `AdvisorySource`; `PackagistAdvisoryFeed` reads a saved Packagist
+security-advisories response (CI fetches it: Sniffer Dog makes no network calls) and refuses one
+older than the configured maximum age. Run against this repository's own `composer.local.lock`,
+it reports exactly the two local path dependencies used for development.
+
 ## Built so far: runtime detection
 
 `SnifferDog::observe(Signal)` counts every matching rule and returns a verdict: allow, require
@@ -82,12 +105,12 @@ Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across
 Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `EmergencyAuthorizations`,
 `BreakGlassStore`. Recovery testing (also required by 10.3) is an operational drill.
 
-51 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+62 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
-Signals from login/OTP and checkout flows (ecommerce),
-dependency and supply-chain checks, the F4 control journal for freezes, a PostgreSQL
+Signals from login/OTP and checkout flows (ecommerce), wiring the dependency scan into deploy
+readiness (the Deployment Controller), the F4 control journal for freezes, a PostgreSQL
 `BreakGlassStore`, and operation-level emergency controls ("freeze all payouts" in a Silo): the
 contract's freeze scopes are account, wallet, order, Silo and platform, so this needs a contract
 amendment first.

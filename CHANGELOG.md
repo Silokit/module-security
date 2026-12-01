@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- Dependency and supply-chain inspection: `DependencyScanner` (lock present and current by
+  Composer's content hash; HTTPS from approved hosts; pinned commits; no path packages; plugins
+  allowed by name; dev branches and abandoned packages warned; advisories matched with
+  `composer/semver`, new runtime dependency), `Advisory`, `AdvisorySource`, `PackagistAdvisoryFeed`
+  (saved snapshot, maximum age). Mutation testing found that dev branches would silently pass as
+  "not affected"; they are now `version-unverifiable`. 62 tests.
 - Emergencies (spec 10.1, 10.3): `AttackDog` granular containment through the freeze authority
   rules, with alerting; lifting an emergency freeze needs phishing-resistant MFA; `BreakGlass`
   emergency access per the contract record, independent of Policy and Sniffer Dog. Ports:
