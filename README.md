@@ -102,16 +102,17 @@ Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across
 | Emergency freezes | Lifting an `attack_dog` freeze overrides a critical security control: it also needs phishing-resistant MFA (refusals audited as `strong_mfa_required`) |
 | `Emergency\BreakGlass` | Contract `break-glass` records. Opens only with **all** of: a human, phishing-resistant MFA, an independent recovery credential (`vault://` reference, verified by `RecoveryCredentials`), documented authorization (`EmergencyAuthorizations`), a reason, a time limit (60 s up to a configured maximum), an alert that was actually sent, and an audit record. It never consults the Policy store or Sniffer Dog, which may be what failed. Refusals are audited and alerted when possible. The credential reference is not written to the audit |
 
-Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `EmergencyAuthorizations`,
-`BreakGlassStore`. Recovery testing (also required by 10.3) is an operational drill.
+Ports to implement per installation: `Alerter`, `RecoveryCredentials`, `EmergencyAuthorizations`.
+`Postgres\PgBreakGlassStore` (hub migration 0003) stores sessions append-only: never edited, extended
+or deleted, and the database itself refuses a session without phishing-resistant assurance, a
+`vault://` credential reference, a reason, an authorization reference or a positive duration. Recovery testing (also required by 10.3) is an operational drill.
 
-62 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+63 tests, including 4 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
 Signals from login/OTP and checkout flows (ecommerce), wiring the dependency scan into deploy
-readiness (the Deployment Controller), the F4 control journal for freezes, a PostgreSQL
-`BreakGlassStore`, and operation-level emergency controls ("freeze all payouts" in a Silo): the
+readiness (the Deployment Controller), the F4 control journal for freezes, and operation-level emergency controls ("freeze all payouts" in a Silo): the
 contract's freeze scopes are account, wallet, order, Silo and platform, so this needs a contract
 amendment first.
 

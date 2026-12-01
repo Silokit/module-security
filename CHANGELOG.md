@@ -2,6 +2,8 @@
 
 ## Unreleased (0.1.0-dev)
 
+- `PgBreakGlassStore` and hub migration 0003: append-only break-glass sessions with the contract's
+  requirements repeated as database checks. Integration test on PostgreSQL 16 (63 tests).
 - Dependency and supply-chain inspection: `DependencyScanner` (lock present and current by
   Composer's content hash; HTTPS from approved hosts; pinned commits; no path packages; plugins
   allowed by name; dev branches and abandoned packages warned; advisories matched with

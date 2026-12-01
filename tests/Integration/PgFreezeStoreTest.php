@@ -6,12 +6,19 @@ namespace SiloKit\Security\Tests\Integration;
 
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use SiloKit\Contracts\Context\AuthenticationAssurance;
+use SiloKit\Contracts\Context\Principal;
 use SiloKit\Contracts\Identifier\SiloId;
 use SiloKit\Contracts\Security\FreezeScope;
 use SiloKit\Core\Database\Migrator;
 use SiloKit\Security\Freeze\FreezeService;
 use SiloKit\Security\Freeze\StoredFreezeCheck;
 use SiloKit\Security\Mode;
+use SiloKit\Security\Emergency\Alerter;
+use SiloKit\Security\Emergency\BreakGlass;
+use SiloKit\Security\Emergency\EmergencyAuthorizations;
+use SiloKit\Security\Emergency\RecoveryCredentials;
+use SiloKit\Security\Postgres\PgBreakGlassStore;
 use SiloKit\Security\Postgres\PgFreezeStore;
 use SiloKit\Security\Postgres\PgWindowCounter;
 use SiloKit\Security\Tests\Doubles\Fixture as F;
@@ -42,7 +49,7 @@ final class PgFreezeStoreTest extends TestCase
         $root->exec('CREATE ROLE ' . self::$role . " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'p'");
         self::$admin = self::connect(self::dsnFor(self::$db), (string) getenv('SILOKIT_TEST_PG_USER'), (string) getenv('SILOKIT_TEST_PG_PASSWORD'));
         (new Migrator())->migrate(self::$admin, \dirname(__DIR__, 2) . '/database/migrations/hub');
-        self::$admin->exec('GRANT USAGE ON SCHEMA public TO ' . self::$role . '; GRANT SELECT, INSERT, UPDATE ON silokit_freezes TO ' . self::$role . '; GRANT SELECT, INSERT, DELETE ON silokit_security_hits TO ' . self::$role);
+        self::$admin->exec('GRANT USAGE ON SCHEMA public TO ' . self::$role . '; GRANT SELECT, INSERT, UPDATE ON silokit_freezes TO ' . self::$role . '; GRANT SELECT, INSERT, DELETE ON silokit_security_hits TO ' . self::$role . '; GRANT SELECT, INSERT ON silokit_break_glass_sessions TO ' . self::$role);
         self::$app = self::connect(self::dsnFor(self::$db), self::$role, 'p');
     }
 
@@ -128,6 +135,65 @@ final class PgFreezeStoreTest extends TestCase
         $svc->lift(F::persona(F::SHOP, ['reviewer']), $id, 'ok', false);
         $this->expectException(\PDOException::class);
         self::$admin->exec("UPDATE silokit_freezes SET status = 'review_overdue' WHERE freeze_id = '{$id}'"); // lifted is final
+    }
+
+    public function testBreakGlassSessionsRoundTripExpireAndCannotBeChanged(): void
+    {
+        $f = new F();
+        $store = new PgBreakGlassStore(self::$app);
+        $alerter = new class () implements Alerter {
+            public function alert(string $event, array $details): string
+            {
+                return 'alert-1';
+            }
+        };
+        $yes = new class () implements RecoveryCredentials, EmergencyAuthorizations {
+            public function verify(string $credentialRef, Principal $principal): bool
+            {
+                return true;
+            }
+
+            public function permits(string $authorizationRef, Principal $principal, \DateTimeImmutable $at): bool
+            {
+                return true;
+            }
+        };
+        $f->now = new \DateTimeImmutable('2026-12-01T10:00:00.25Z');
+        $glass = new BreakGlass($yes, $yes, $alerter, $f->recorder(), $store, $f, 3600);
+        $ops = F::persona(F::PLATFORM, ['ops'], null, AuthenticationAssurance::PhishingResistant);
+        $session = $glass->open($ops, 'vault://recovery/ops-1', 'incident-42', 'policy store down', 900);
+
+        self::assertSame([$session], $store->activeFor($session['actor'], $f->now->modify('+899 seconds')), 'round-trips exactly, fractions included');
+        self::assertTrue($glass->active($ops));
+        self::assertSame([], $store->activeFor($session['actor'], $f->now->modify('+900 seconds')), 'expired at expires_at');
+        self::assertSame([], $store->activeFor($session['actor'], $f->now->modify('-1 second')), 'not before it started');
+        self::assertSame([], $store->activeFor('psn_someone_else', $f->now));
+
+        $id = $session['audit_id'];
+        foreach ([
+            "UPDATE silokit_break_glass_sessions SET expires_at = expires_at + interval '1 day' WHERE audit_id = '{$id}'",
+            "DELETE FROM silokit_break_glass_sessions WHERE audit_id = '{$id}'",
+            'TRUNCATE silokit_break_glass_sessions',
+        ] as $sql) {
+            try {
+                self::$admin->exec($sql);
+                $allowed = true;
+            } catch (\PDOException) {
+                $allowed = false;
+            }
+            self::assertFalse($allowed, "Allowed: {$sql}");
+        }
+        $bad = static fn (array $change): array => $change + ['audit_id' => 'aud_' . str_repeat('A', 26)] + $session;
+        foreach ([['authentication_assurance' => 'multi_factor'], ['recovery_credential_ref' => 'hunter2'], ['reason' => ' '],
+            ['expires_at' => $session['started_at']], ['authorization_ref' => '']] as $change) {
+            try {
+                $store->insert($bad($change));
+                $allowed = true;
+            } catch (\PDOException) {
+                $allowed = false;
+            }
+            self::assertFalse($allowed, 'Stored ' . json_encode($change));
+        }
     }
 
     public function testTheWindowCounterSlidesAndPrunesInPostgres(): void
