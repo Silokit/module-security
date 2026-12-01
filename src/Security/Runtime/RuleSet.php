@@ -7,7 +7,7 @@ namespace SiloKit\Security\Runtime;
 use SiloKit\Contracts\Money\Money;
 use SiloKit\Contracts\Security\FreezeScope;
 
-/** Default runtime rules from the v12 product spec (smells 1, 4, 5, 7, 8, 12). Override per installation. */
+/** Default runtime rules from the v12 product spec (smells 1, 4, 5, 6, 7, 8, 12). Override per installation. */
 final class RuleSet
 {
     /** @return list<Rule> */
@@ -20,6 +20,8 @@ final class RuleSet
                 'Too many failed one-time codes for this phone'),
             Rule::velocity('login-brute-force', 'login_failed', 'account', 10, 900, 'high', Rule::BLOCK,
                 'Too many failed logins for this account'),
+            Rule::velocity('policy-denial-burst', 'policy_denied', 'principal', 10, 600, 'high', Rule::REPORT,
+                'Repeated Policy denials for one principal'),
             Rule::velocity('fake-webhook', 'webhook_rejected', 'endpoint', 5, 60, 'critical', Rule::REPORT,
                 'Repeated webhooks failing verification'),
             Rule::velocity('order-velocity', 'order_created', 'account', 10, 60, 'high', Rule::FREEZE,

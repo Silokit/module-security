@@ -60,14 +60,21 @@ the action. Counted values (phones, addresses, ids) are hashed and never reporte
 | `request-flood` | more than 100 requests per address per minute | block |
 | `silo-leak-probe` | more than 3 denied Silo accesses per principal in 10 min | critical finding |
 | `fake-webhook` | more than 5 rejected webhooks per endpoint per minute | critical finding |
+| `policy-denial-burst` | more than 10 Policy denials per principal in 10 min | high finding |
+
+**Wiring:** Core reports through the contracts `SecuritySignals` interface, which
+`SnifferDogSignals` implements, so Core never depends on this module. Pass it to
+`Kernel::postgres(…, $signals)`. The resolver rate-checks every request by address (a block is
+`RATE_LIMITED` before anything else runs) and reports denied Silo access; the Authorizer reports
+Policy denials. If Sniffer Dog errors, request rate checks fail open and denials stay denials.
 
 Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across servers.
 
-35 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+37 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
-Emitting signals from Core and modules (resolver denials, OTP and login flows, ecommerce),
+Signals from login/OTP and checkout flows (ecommerce),
 dependency and supply-chain checks, wiring the scanners into module installation, Attack Dog
 emergency controls, break-glass access, and the F4 control journal for freezes.
 
