@@ -41,6 +41,7 @@ prove nothing on their own (spec 10).
 | --- | --- | --- |
 | `SecretScanner` | secret | Private keys, live payment keys, cloud and source-host tokens, JWTs, connection strings and DSNs with passwords, credentials assigned in code or config. Vault references and placeholders are ignored. Reports file and line, never the value (spec 14.4 "secret exposure is detected") |
 | `NeverRawScanner` | static | In module code: shell execution (also via `\exec`, backticks, or a comment between name and parenthesis), raw DB connections, raw HTTP and sockets, `eval`/`unserialize`, reading the environment, touching Silo context or row-level security, Core-owned tables, Core internals (spec 2.10, 5.5). Token-based: method calls, declarations, comments and strings don't trigger it. Exceptions come only from the reviewer's allowlist, never from the scanned module |
+| `InstallScan` | static + secret | Implements the contracts `ModuleSecurityScan` (the `security_scan_passed` install guard): any blocking finding fails the install under Guard Dog; Puppy warns. Reviewed exceptions are per module@version |
 
 ## Built so far: runtime detection
 
@@ -75,7 +76,7 @@ Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across
 ## Not built yet
 
 Signals from login/OTP and checkout flows (ecommerce),
-dependency and supply-chain checks, wiring the scanners into module installation, Attack Dog
+dependency and supply-chain checks, Attack Dog
 emergency controls, break-glass access, and the F4 control journal for freezes.
 
 ## Develop

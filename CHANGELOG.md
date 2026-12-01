@@ -10,4 +10,6 @@
 - Runtime detection: SnifferDog, Signal, Rule, default RuleSet (v12 thresholds), Verdict;
   PgWindowCounter (hub migration 0002, hashed keys only).
 - SnifferDogSignals (contracts SecuritySignals) and a policy-denial-burst rule; end-to-end test with
-  Core's resolver. 37 tests (3 on PostgreSQL 16).
+  Core's resolver.
+- InstallScan (contracts ModuleSecurityScan) for the security_scan_passed install guard.
+  41 tests (3 on PostgreSQL 16).
