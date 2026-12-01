@@ -42,11 +42,32 @@ prove nothing on their own (spec 10).
 | `SecretScanner` | secret | Private keys, live payment keys, cloud and source-host tokens, JWTs, connection strings and DSNs with passwords, credentials assigned in code or config. Vault references and placeholders are ignored. Reports file and line, never the value (spec 14.4 "secret exposure is detected") |
 | `NeverRawScanner` | static | In module code: shell execution (also via `\exec`, backticks, or a comment between name and parenthesis), raw DB connections, raw HTTP and sockets, `eval`/`unserialize`, reading the environment, touching Silo context or row-level security, Core-owned tables, Core internals (spec 2.10, 5.5). Token-based: method calls, declarations, comments and strings don't trigger it. Exceptions come only from the reviewer's allowlist, never from the scanned module |
 
-24 tests, including 2 against PostgreSQL 16 (`scripts/test-postgres.sh`).
+## Built so far: runtime detection
+
+`SnifferDog::observe(Signal)` counts every matching rule and returns a verdict: allow, require
+approval, or block. Puppy only reports. Guard Dog and Attack Dog act; freezes go through
+`FreezeService` as the Silo's own Sniffer Dog principal, so freeze authority applies to rules too,
+and rules can only freeze accounts, wallets and orders. A freeze that can't be recorded still blocks
+the action. Counted values (phones, addresses, ids) are hashed and never reported in clear.
+
+| Default rule | Trigger | Response |
+| --- | --- | --- |
+| `otp-brute-force` | more than 5 failed OTPs per phone in 10 min | block |
+| `login-brute-force` | more than 10 failed logins per account in 15 min | block |
+| `order-velocity` | more than 10 orders per account per minute | freeze the account |
+| `large-payout` / `large-refund` | above R10 000 / R1 000 (any other currency: always) | require approval |
+| `signup-burst` | more than 3 sign-ups per address per hour | block |
+| `request-flood` | more than 100 requests per address per minute | block |
+| `silo-leak-probe` | more than 3 denied Silo accesses per principal in 10 min | critical finding |
+| `fake-webhook` | more than 5 rejected webhooks per endpoint per minute | critical finding |
+
+Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across servers.
+
+35 tests, including 3 against PostgreSQL 16 (`scripts/test-postgres.sh`).
 
 ## Not built yet
 
-The 12 smells' runtime detectors (silo-leak bursts, brute force, velocity, fake webhooks …),
+Emitting signals from Core and modules (resolver denials, OTP and login flows, ecommerce),
 dependency and supply-chain checks, wiring the scanners into module installation, Attack Dog
 emergency controls, break-glass access, and the F4 control journal for freezes.
 

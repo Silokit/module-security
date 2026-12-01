@@ -13,6 +13,7 @@ use SiloKit\Security\Freeze\FreezeService;
 use SiloKit\Security\Freeze\StoredFreezeCheck;
 use SiloKit\Security\Mode;
 use SiloKit\Security\Postgres\PgFreezeStore;
+use SiloKit\Security\Postgres\PgWindowCounter;
 use SiloKit\Security\Tests\Doubles\Fixture as F;
 
 /** Freezes in a real PostgreSQL Hub database, as a non-superuser application role. */
@@ -41,7 +42,7 @@ final class PgFreezeStoreTest extends TestCase
         $root->exec('CREATE ROLE ' . self::$role . " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'p'");
         self::$admin = self::connect(self::dsnFor(self::$db), (string) getenv('SILOKIT_TEST_PG_USER'), (string) getenv('SILOKIT_TEST_PG_PASSWORD'));
         (new Migrator())->migrate(self::$admin, \dirname(__DIR__, 2) . '/database/migrations/hub');
-        self::$admin->exec('GRANT USAGE ON SCHEMA public TO ' . self::$role . '; GRANT SELECT, INSERT, UPDATE ON silokit_freezes TO ' . self::$role);
+        self::$admin->exec('GRANT USAGE ON SCHEMA public TO ' . self::$role . '; GRANT SELECT, INSERT, UPDATE ON silokit_freezes TO ' . self::$role . '; GRANT SELECT, INSERT, DELETE ON silokit_security_hits TO ' . self::$role);
         self::$app = self::connect(self::dsnFor(self::$db), self::$role, 'p');
     }
 
@@ -127,5 +128,24 @@ final class PgFreezeStoreTest extends TestCase
         $svc->lift(F::persona(F::SHOP, ['reviewer']), $id, 'ok', false);
         $this->expectException(\PDOException::class);
         self::$admin->exec("UPDATE silokit_freezes SET status = 'review_overdue' WHERE freeze_id = '{$id}'"); // lifted is final
+    }
+
+    public function testTheWindowCounterSlidesAndPrunesInPostgres(): void
+    {
+        $counter = new PgWindowCounter(self::$app);
+        $key = 'sha256:' . hash('sha256', 'otp|SILO-SHOP-ZA|+27820000001');
+        $t0 = new \DateTimeImmutable('2026-12-01T10:00:00.250Z');
+        self::assertSame([1, 2, 3], [$counter->hit($key, 600, $t0), $counter->hit($key, 600, $t0->modify('+1 second')), $counter->hit($key, 600, $t0->modify('+2 seconds'))]);
+        self::assertSame(1, $counter->hit($key, 600, $t0->modify('+700 seconds')), 'earlier hits left the window');
+        self::assertSame(1, $counter->hit('sha256:' . hash('sha256', 'other'), 600, $t0), 'keys are separate');
+
+        self::assertSame(5, $counter->prune(600, $t0->modify('+2 hours')), 'all five hits are older than the longest window');
+        self::assertSame(0, (int) self::$admin->query('SELECT count(*) FROM silokit_security_hits')->fetchColumn());
+        try {
+            $counter->hit('+27820000001', 60, $t0);
+            self::fail('Stored a key in clear.');
+        } catch (\PDOException) {
+            $this->addToAssertionCount(1); // CHECK constraint: hashed keys only
+        }
     }
 }
