@@ -97,6 +97,11 @@ Policy denials. If Sniffer Dog errors, request rate checks fail open and denials
 
 Counts are sliding windows in the Hub (`PgWindowCounter`), so limits hold across servers.
 
+**Run Sniffer Dog on its own database connections.** When it freezes something while an application's
+unit of work is open, its Policy check and audit then happen in their own session. Applications report
+signals before their transaction writes any audit record (Core's `PgAuditWriter` bounds any wait, so a
+mistake fails closed instead of hanging). Core's Gate 2 acceptance test shows the wiring.
+
 ## Built so far: emergencies (spec 10.1, 10.3)
 
 | Component | What it guarantees |
