@@ -2,6 +2,8 @@
 
 ## Unreleased (0.1.0-dev)
 
+- `SecurityModule`: the provider Core boots from silokit.yaml (D36). An application gets Sniffer Dog as
+  `$kit->extension('security')`; other modules get its freeze checks and signals through Core.
 - Install scans now read modules' SQL migrations (`NeverRawScanner::scanSql`): until now only `.php`
   was scanned, so a migration could disable row-level security on Core's tables and pass.
 - Login, OTP and checkout signals (v12 smells 2, 4, 7, 12): rules may hold a lock after they
