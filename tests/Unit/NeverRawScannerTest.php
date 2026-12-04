@@ -137,6 +137,15 @@ final class NeverRawScannerTest extends TestCase
         }
     }
 
+    public function testEveryCoreTableIsCoreInternal(): void
+    {
+        foreach (['silokit_auth_refs', 'silokit_hub_idempotency_records', 'silokit_changes', 'silokit_module_installations', 'silokit_persons'] as $table) {
+            $found = array_map(static fn (Finding $f): string => $f->ruleId, (new NeverRawScanner())->scanSql("SELECT * FROM {$table};", 'm.sql'));
+            self::assertContains('never-raw.core-internal', $found, $table);
+        }
+        self::assertSame([], (new NeverRawScanner())->scanSql('CREATE TABLE silokit_changes_log_for_shop (id text);', 'm.sql'), 'whole names only');
+    }
+
     public function testInstallScanReadsMigrationsToo(): void
     {
         $dir = sys_get_temp_dir() . '/silokit-sqlscan-' . bin2hex(random_bytes(4));

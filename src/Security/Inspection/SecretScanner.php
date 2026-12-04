@@ -62,7 +62,7 @@ final class SecretScanner
             if (str_contains($text, "\0")) {
                 continue; // binary
             }
-            array_push($findings, ...$this->scanText($text, substr($file->getPathname(), \strlen(rtrim($root, '/')) + 1)));
+            array_push($findings, ...$this->scanText($text, str_replace('\\', '/', substr($file->getPathname(), \strlen(rtrim($root, '/\\')) + 1))));
         }
 
         return $findings;

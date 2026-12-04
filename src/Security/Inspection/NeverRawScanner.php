@@ -32,7 +32,7 @@ final class NeverRawScanner
     private const SUPERGLOBALS = ['$_ENV' => true];
 
     /** Core-owned tables a module must never query directly. */
-    private const CORE_TABLES = '/\bsilokit_(?:audit_records|hub_audit_records|idempotency_records|outbox_messages|hub_outbox|policy_documents|consumer_receipts|hub_consumer_receipts|silos|persons|personas|service_principals|control_entries|tombstones|workflows|legal_holds|recovery_reports|migrations)\b/i';
+    private const CORE_TABLES = '/\bsilokit_(?:audit_records|hub_audit_records|idempotency_records|outbox_messages|hub_outbox|policy_documents|consumer_receipts|hub_consumer_receipts|silos|persons|personas|auth_refs|hub_idempotency_records|service_principals|control_entries|tombstones|workflows|legal_holds|recovery_reports|changes|module_installations|migrations)\b/i';
     private const SILO_CONTEXT = '/silokit\.silo_id|set_config\s*\(|\bBYPASSRLS\b|ROW\s+LEVEL\s+SECURITY|\bSET\s+(?:LOCAL\s+)?ROLE\b/i';
 
     /** SQL a module migration must never contain: it runs with migration privileges. pattern => [rule, severity, summary] */
@@ -135,7 +135,7 @@ final class NeverRawScanner
         ));
         foreach ($it as $file) {
             if ($file->isFile() && \in_array($file->getExtension(), ['php', 'sql'], true)) {
-                $relative = substr($file->getPathname(), \strlen(rtrim($root, '/')) + 1);
+                $relative = str_replace('\\', '/', substr($file->getPathname(), \strlen(rtrim($root, '/\\')) + 1)); // '/' on every OS, as reviewers write it
                 $text = (string) file_get_contents($file->getPathname());
                 foreach ($file->getExtension() === 'sql' ? $this->scanSql($text, $relative) : $this->scanSource($text, $relative) as $finding) {
                     if (!\in_array(substr($finding->ruleId, \strlen('never-raw.')), $allow[$relative] ?? [], true)) {

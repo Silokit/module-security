@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.0-dev)
 
+- Never-raw scanner: Core's newer tables are Core-internal too (`silokit_auth_refs`,
+  `silokit_hub_idempotency_records` from Core hub migration 0008; `silokit_changes`, 0007;
+  `silokit_module_installations`, 0006).
+- **Fix (Windows):** scanned paths are reported with `/` on every OS, so a reviewer's allowlist entry
+  (`src/Report.php`) now matches on Windows too; it silently did not before.
 - `SecurityModule`: the provider Core boots from silokit.yaml (D36). An application gets Sniffer Dog as
   `$kit->extension('security')`; other modules get its freeze checks and signals through Core.
 - Install scans now read modules' SQL migrations (`NeverRawScanner::scanSql`): until now only `.php`
