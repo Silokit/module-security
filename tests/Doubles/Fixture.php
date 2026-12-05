@@ -79,7 +79,7 @@ final class Fixture implements PolicyStore, AuditLog, Clock
 
     public function in(int $minutes): Timestamp
     {
-        return Timestamp::fromDateTime($this->now->modify("+{$minutes} minutes"));
+        return Timestamp::fromDateTime($this->now->modify(sprintf('%+d minutes', $minutes))); // "+-1" reads as +1 on some PHP versions
     }
 
     /** @return list<string> "ACTION:result" in a Silo's audit stream */
